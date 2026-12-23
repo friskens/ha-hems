@@ -7,7 +7,15 @@ from typing import Mapping
 from .const import PHASE_CURRENT_ENTITY_KEYS
 from .contract import ContractError, load_bundled_contract
 from .local_transformations import TransformationError, evaluate, expression_uses_values
-from .telemetry_config import is_selectable, option_flag_key, selected_entities
+from .telemetry_config import (
+    charger_inputs,
+    charger_sources,
+    is_selectable,
+    option_flag_key,
+    selected_entities,
+    total_is_selected,
+    total_rule,
+)
 
 
 @dataclass(frozen=True)
@@ -15,6 +23,23 @@ class Observation:
     value: object
     unit: str | None
     reported_at: float
+    changed_at: float | None = None
+    # Integration domain of the source, never its entity id.
+    source: str | None = None
+
+
+@dataclass
+class ChargerState:
+    """What the runtime remembers about the chargers between two collections."""
+
+    # ``ev_chargers`` from the latest response that had the list; None until then.
+    entries: tuple[Mapping[str, object], ...] | None = None
+    # Last valid power per sensor, so one unavailable charger never freezes the others.
+    power: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def listed(self) -> set[str]:
+        return {entry["uid"] for entry in self.entries or () if entry.get("uid")}
 
 
 def normalize(observation, now, kind, max_age=120, invert=False):
@@ -40,7 +65,7 @@ def normalize(observation, now, kind, max_age=120, invert=False):
     return -value if invert else value
 
 
-def collect_with_sources(options, observe, now, max_age=300):
+def collect_with_sources(options, observe, now, max_age=300, chargers=None):
     """Collect valid current observations and their source report times.
 
     This is deliberately still tied to the existing options keys.  A later
@@ -49,7 +74,7 @@ def collect_with_sources(options, observe, now, max_age=300):
     """
     if any(key.startswith("telemetry_") for key in options):
         try:
-            return collect_contract_with_sources(options, observe, now, load_bundled_contract())
+            return collect_contract_with_sources(options, observe, now, load_bundled_contract(), chargers)
         except ContractError:
             # Never send an unchecked shape when the packaged contract is
             # unavailable or invalid. Runtime surfaces this diagnostically.
@@ -176,7 +201,7 @@ class MeasurementCache:
         if stale:
             payload["stale"] = sorted(stale)
         return payload
-def collect_contract_with_sources(options, observe, now, contract):
+def collect_contract_with_sources(options, observe, now, contract, chargers=None):
     """Collect telemetry by applying the contract's bounded local rules.
 
     Rules are interpreted by a restricted arithmetic grammar, never Python or
@@ -240,7 +265,87 @@ def collect_contract_with_sources(options, observe, now, contract):
         field, values, timestamp = assembled
         sample[field] = values
         reported[field] = timestamp
+    for input_spec in charger_inputs(contract):
+        rule = total_rule(contract, input_spec.key)
+        sources = charger_sources(input_spec.key, options)
+        if rule is None or not sources or total_is_selected(contract, rule, options):
+            continue
+        value, complete = _charger_total(
+            input_spec, rule, sources, observe, now, options, rules, chargers or ChargerState()
+        )
+        if not complete:
+            invalid.add(rule["field"])
+        if value is not None:
+            sample[rule["field"]] = value
+            # Computed now from the last value of each charger, so it is never older than the previous total.
+            reported[rule["field"]] = now
     return sample, sorted(invalid), reported
+
+
+def collect_per_charger(options, observe, now, contract):
+    """Collect ``{field: {uid: value}}`` for sensors selected per charger.
+
+    These values are not cached and are never listed as stale.  A charger whose
+    source has no valid value right now is left out, because its last level or
+    power may belong to another car or to a finished charge.
+    """
+    rules = contract.raw.get("rules", {})
+    fields = {}
+    for input_spec in charger_inputs(contract):
+        entries = {}
+        for uid, entity in charger_sources(input_spec.key, options).items():
+            observation = observe(entity)
+            value = _charger_value(input_spec, observation, now, options, rules)
+            if value is not None:
+                entries[uid] = _charger_entry(input_spec, value, observation, now)
+        if entries:
+            limit = input_spec.definition.get("max_entries")
+            fields[input_spec.field] = dict(list(entries.items())[:limit])
+    return fields
+
+
+def _charger_total(input_spec, rule, sources, observe, now, options, rules, chargers):
+    """Return the contract's total and whether every counted charger has a value right now."""
+    counted, complete = set(), True
+    for uid, entity in sources.items():
+        value = _charger_value(input_spec, observe(entity), now, options, rules)
+        if value is not None:
+            chargers.power[entity] = value
+        elif chargers.entries is not None and uid not in chargers.listed:
+            continue  # Removed, replaced or turned off in HEMS, and nothing is measured.
+        else:
+            complete = False
+        counted.add(entity)
+    if not counted or not counted <= chargers.power.keys():
+        return None, False
+    try:
+        return evaluate(rule["expression"], values=[chargers.power[entity] for entity in counted]), complete
+    except TransformationError:
+        return None, False
+
+
+def _charger_value(input_spec, observation, now, options, rules):
+    """Normalize one charger's value and apply the limits that the contract declares."""
+    value = _contract_value(input_spec, observation, now, options, rules)
+    entry = input_spec.definition.get("entry")
+    limits = entry["pct"] if isinstance(entry, Mapping) else input_spec.definition
+    lower, upper = limits.get("min"), limits.get("max")
+    if value is None or (lower is not None and value < lower) or (upper is not None and value > upper):
+        return None
+    return value
+
+
+def _charger_entry(input_spec, value, observation, now):
+    """Return the plain value, or the entry object when the contract declares one."""
+    if not isinstance(input_spec.definition.get("entry"), Mapping):
+        return value
+    entry = {"pct": value}
+    if observation.changed_at is not None:
+        entry["age_s"] = max(0, round(now - observation.changed_at))
+    entry["app_age_s"] = max(0, round(now - observation.reported_at))
+    if observation.source:
+        entry["src"] = observation.source
+    return entry
 
 
 def _input_rules(rules, input_key):

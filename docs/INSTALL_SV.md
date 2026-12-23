@@ -46,6 +46,22 @@ giltiga värde och markerar fältet som `stale` efter kontraktets tidsgräns.
 Saknade värden uppfinns aldrig som noll. Ett Repair gäller felaktigt eller
 saknat sensorval, inte en vanlig tillfällig försening.
 
+## Flera laddboxar
+
+När HEMS listar mer än en laddbox visar inställningarna ett steg per laddbox
+efter mätkällorna. Där väljer du två valfria sensorer: laddboxens effekt och
+bilens laddnivå. Öppna inställningarna när integrationen har fått sitt första
+svar från HEMS, eftersom laddboxarna hämtas därifrån.
+
+Valen sparas på laddboxens `uid` och följer med om den byter namn. Väljer du
+ingen sensor för alla laddboxars effekt skickas summan, och då behöver varje
+laddbox en effektsensor. Har du bytt ut eller tagit bort en laddbox visas den i
+ett eget steg, där du kan ta bort dess sensorer.
+
+Använder flera bilar samma laddbox väljer du en sensor som följer den
+inkopplade bilen, till exempel en template-sensor. Den ska vara `unknown` när
+det inte går att veta vilken bil det är. Då skickas ingen nivå.
+
 ## Följsamhet
 
 HEMS följsamhet är en mjuk informationssignal: följer, följer inte, väntar eller

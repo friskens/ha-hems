@@ -19,8 +19,8 @@
           "telemetry_grid_power": "Näteffekt",
           "telemetry_battery_power": "Batterieffekt",
           "telemetry_solar_sources": "Sensorer för solproduktion",
-          "telemetry_ev_power": "Bilens laddeffekt (valfritt)",
-          "telemetry_ev_soc": "Bilens laddnivå (valfritt)",
+          "telemetry_ev_power": "Laddeffekt för alla laddboxar (valfritt)",
+          "telemetry_ev_soc": "Bilens laddnivå, hem med en laddbox (valfritt)",
           "telemetry_grid_meter_current_l1": "Nätmätarens fasström L1 (valfritt)",
           "telemetry_grid_meter_current_l2": "Nätmätarens fasström L2 (valfritt)",
           "telemetry_grid_meter_current_l3": "Nätmätarens fasström L3 (valfritt)",
@@ -55,8 +55,8 @@
           "telemetry_grid_power": "Näteffekt",
           "telemetry_battery_power": "Batterieffekt",
           "telemetry_solar_sources": "Sensorer för solproduktion",
-          "telemetry_ev_power": "Bilens laddeffekt (valfritt)",
-          "telemetry_ev_soc": "Bilens laddnivå (valfritt)",
+          "telemetry_ev_power": "Laddeffekt för alla laddboxar (valfritt)",
+          "telemetry_ev_soc": "Bilens laddnivå, hem med en laddbox (valfritt)",
           "telemetry_grid_meter_current_l1": "Nätmätarens fasström L1 (valfritt)",
           "telemetry_grid_meter_current_l2": "Nätmätarens fasström L2 (valfritt)",
           "telemetry_grid_meter_current_l3": "Nätmätarens fasström L3 (valfritt)",
@@ -74,12 +74,38 @@
           "invert_grid_power": "Vänd tecknet för näteffekt",
           "invert_battery_power": "Vänd tecknet för batterieffekt"
         }
+      },
+      "charger": {
+        "title": "Laddboxens sensorer",
+        "description": "Sensorer för **{charger}** (laddbox {number} av {count}). Båda är valfria.\n\nOm ingen laddeffekt för alla laddboxar valdes i förra steget skickar HEMS Client summan av laddboxarna. Välj då effekten för varje laddbox.",
+        "data": {
+          "telemetry_ev_power_by_charger": "Laddeffekt (valfritt)",
+          "telemetry_ev_soc_by_charger": "Bilens laddnivå (valfritt)"
+        },
+        "data_description": {
+          "telemetry_ev_power_by_charger": "Effekten för bara den här laddboxen.",
+          "telemetry_ev_soc_by_charger": "Laddnivån för bilen som är inkopplad i den här laddboxen. Om flera bilar använder laddboxen väljer du en sensor som följer den inkopplade bilen och är okänd när det inte går att veta vilken bil det är."
+        }
+      },
+      "unlisted_charger": {
+        "title": "Laddboxens sensorer",
+        "description": "HEMS listar inte **{charger}** just nu (laddbox {number} av {count}). Behåll sensorerna om laddboxen bara är avstängd i HEMS. Ta bort dem om den är borttagen eller utbytt.",
+        "data": {
+          "telemetry_ev_power_by_charger": "Laddeffekt (valfritt)",
+          "telemetry_ev_soc_by_charger": "Bilens laddnivå (valfritt)"
+        },
+        "data_description": {
+          "telemetry_ev_power_by_charger": "Effekten för bara den här laddboxen.",
+          "telemetry_ev_soc_by_charger": "Laddnivån för bilen som är inkopplad i den här laddboxen. Om flera bilar använder laddboxen väljer du en sensor som följer den inkopplade bilen och är okänd när det inte går att veta vilken bil det är."
+        }
       }
     },
     "error": {
       "invalid_measurements": "Välj alla obligatoriska källor och alla delar i en vald ingångsgrupp.",
       "missing_solar": "Välj minst en sensor för solproduktion.",
-      "incomplete_phase_current": "Välj alla tre fasströmssensorer, eller lämna alla tomma."
+      "incomplete_phase_current": "Välj alla tre fasströmssensorer, eller lämna alla tomma.",
+      "incomplete_charger_power": "Varje laddbox behöver en effektsensor när ingen sensor för alla laddboxar är vald. Välj en per laddbox i nästa steg, eller välj laddeffekten för alla laddboxar här.",
+      "duplicate_charger_power": "Samma effektsensor är vald mer än en gång. Varje laddbox behöver en egen sensor, och laddeffekten för alla laddboxar ska vara en sensor som mäter alla tillsammans."
     }
   },
   "entity": {
@@ -143,6 +169,10 @@
     "telemetry_input_invalid": {
       "title": "HEMS telemetriingång behöver åtgärdas",
       "description": "Den konfigurerade källan för {input} saknas eller matchar inte längre HEMS-kontraktet. Välj en kompatibel befintlig sensor i alternativen för HEMS Client."
+    },
+    "charger_power_incomplete": {
+      "title": "En laddbox saknar effektsensor",
+      "description": "HEMS listar en laddbox utan effektsensor, så den totala laddeffekten som skickas är för låg. Öppna inställningarna för HEMS Client och välj en effektsensor för varje laddbox, eller en sensor för alla laddboxar."
     }
   }
 }

@@ -4,15 +4,28 @@ import asyncio
 from datetime import timedelta
 import time
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from .const import DEFAULT_INTERVAL, DOMAIN
 from .contract import ContractError, ContractStore, load_bundled_contract
-from .measurements import MeasurementCache, Observation, collect_with_sources
+from .measurements import (
+    ChargerState,
+    MeasurementCache,
+    Observation,
+    collect_per_charger,
+    collect_with_sources,
+)
 from .protocol import ProtocolError, due
 from .repairs import async_set_input_issues
-from .telemetry_config import SelectedState, invalid_configured_inputs, known_input_keys
+from .telemetry_config import (
+    CHARGER_POWER_ISSUE,
+    SelectedState,
+    incomplete_charger_totals,
+    invalid_configured_inputs,
+    known_input_keys,
+)
 from .transport import AuthError, Client, TransportError
 
 
@@ -37,6 +50,7 @@ class Runtime:
         self.status, self.error = "starting", None
         self.measurements, self.invalid = {}, []
         self.measurement_cache = MeasurementCache()
+        self.chargers = ChargerState()
         self.previous = {}
         self.last_attempt = self.last_success = 0
         self.interval = DEFAULT_INTERVAL
@@ -60,8 +74,13 @@ class Runtime:
         state = self.hass.states.get(entity)
         if state is None:
             return None
+        registered = er.async_get(self.hass).async_get(entity)
         return Observation(
-            state.state, state.attributes.get("unit_of_measurement"), state.last_reported.timestamp()
+            state.state,
+            state.attributes.get("unit_of_measurement"),
+            state.last_reported.timestamp(),
+            state.last_changed.timestamp(),
+            registered.platform if registered else None,
         )
 
     def _selected_state(self, entity_id):
@@ -81,9 +100,10 @@ class Runtime:
         """Repair only a broken saved source, never a temporarily stale one."""
         if self._telemetry_contract is None:
             return
-        invalid = frozenset(
-            invalid_configured_inputs(self._telemetry_contract, self.options, self._selected_state)
-        )
+        invalid = invalid_configured_inputs(self._telemetry_contract, self.options, self._selected_state)
+        if incomplete_charger_totals(self._telemetry_contract, self.options, self.chargers.listed):
+            invalid.add(CHARGER_POWER_ISSUE)
+        invalid = frozenset(invalid)
         if invalid == self._configuration_issues:
             return
         self._configuration_issues = invalid
@@ -91,7 +111,7 @@ class Runtime:
             self.hass,
             self.entry.entry_id,
             invalid,
-            known_input_keys(self._telemetry_contract),
+            (*known_input_keys(self._telemetry_contract), CHARGER_POWER_ISSUE),
         )
 
     def subscribe(self, callback):
@@ -140,7 +160,9 @@ class Runtime:
             await self.fail("contract_unavailable")
             self.publish()
             return
-        current, self.invalid, reported = collect_with_sources(self.options, self.observe, now)
+        current, self.invalid, reported = collect_with_sources(
+            self.options, self.observe, now, chargers=self.chargers
+        )
         self.measurement_cache.update(current, reported)
         await self._sync_configuration_issues()
         required_fields = tuple(
@@ -160,6 +182,7 @@ class Runtime:
             # and values rejected as non-numeric/invalid by collection.
             self.invalid if self.contract.stale_on_invalid_sources else (),
         )
+        self.measurements.update(collect_per_charger(self.options, self.observe, now, self.contract))
         # A previously valid required value remains usable (and eventually
         # appears in ``stale``).  Only a required value never observed since
         # startup prevents the exchange.
@@ -194,6 +217,8 @@ class Runtime:
             else:
                 self._exchange_failed = False
                 self.decision = decision
+                if decision.ev_chargers is not None:
+                    self.chargers.entries = decision.ev_chargers
                 self.last_success = decision.received_at
                 self.previous = dict(self.measurements)
                 if self.status == "observation_error":

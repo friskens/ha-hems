@@ -78,6 +78,7 @@
         "W",
         "kW"
       ],
+      "note": "Total power of all chargers.",
       "stale_after_s": null
     },
     "ev_soc": {
@@ -86,6 +87,75 @@
       "domain": "sensor",
       "device_class": "battery",
       "unit": "%",
+      "note": "One car. Used only when exactly one charger is enabled in the service; with more than one, send ev_soc_by_uid.",
+      "stale_after_s": null
+    },
+    "ev_power_by_charger": {
+      "field": "ev_power_by_uid",
+      "keyed_by": "ev_chargers[].uid",
+      "required": false,
+      "per_output_entry": true,
+      "domain": "sensor",
+      "device_class": "power",
+      "units": [
+        "W",
+        "kW"
+      ],
+      "min": 0,
+      "send_as": "{\"<uid>\": watts}",
+      "note": "For installations with more than one charger. Also send the total of all chargers in ev_power_w; these values are part of that total.",
+      "zero_is_a_measurement": true,
+      "omit_entry_when": "no valid measurement is available; never send 0 instead",
+      "listed_in_stale": false,
+      "on_invalid": "the service ignores the entry; the request is not rejected",
+      "stale_after_s": null
+    },
+    "ev_soc_by_charger": {
+      "field": "ev_soc_by_uid",
+      "keyed_by": "ev_chargers[].uid",
+      "required": false,
+      "per_output_entry": true,
+      "domain": "sensor",
+      "device_class": "battery",
+      "unit": "%",
+      "max_entries": 8,
+      "send_as": "{\"<uid>\": {\"pct\": 63.0, \"age_s\": 720, \"app_age_s\": 40, \"src\": \"my_car\"}}",
+      "short_form": "{\"<uid>\": 63.0}",
+      "entry": {
+        "pct": {
+          "type": "number",
+          "min": 0,
+          "max": 100,
+          "required": true,
+          "meaning": "state of charge of the car at this charger"
+        },
+        "age_s": {
+          "type": "number",
+          "min": 0,
+          "unit": "s",
+          "required": false,
+          "meaning": "seconds since the value last changed in its source",
+          "expression": "now - last_changed"
+        },
+        "app_age_s": {
+          "type": "number",
+          "min": 0,
+          "unit": "s",
+          "required": false,
+          "meaning": "seconds since the source last reported, also when the value was unchanged",
+          "expression": "now - last_reported"
+        },
+        "src": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+          "required": false,
+          "meaning": "integration domain of the source; not an entity id"
+        }
+      },
+      "note": "One level per charger: the car connected to that charger. Takes precedence over ev_soc_pct.",
+      "omit_entry_when": "the source is unavailable or unknown, or it is not known which car is connected; never send 0 or an old value instead",
+      "listed_in_stale": false,
+      "on_invalid": "the service ignores the entry, or the whole field above max_entries; the request is not rejected",
       "stale_after_s": null
     },
     "grid_meter_current_l1": {
@@ -139,6 +209,13 @@
         "W",
         "kW"
       ],
+      "min": 0,
+      "max": 50000,
+      "max_entries": 10,
+      "send_as": "{\"<load id>\": watts}",
+      "zero_is_a_measurement": true,
+      "omit_entry_when": "no measurement is available; null is accepted",
+      "on_invalid": "the service rejects the whole request with status 422, including the battery telemetry in it",
       "client_status": "not_sent",
       "stale_after_s": null
     }
@@ -150,6 +227,7 @@
         "battery_power",
         "solar_sources",
         "ev_power",
+        "ev_power_by_charger",
         "load_power"
       ],
       "expression": "value * 1000 if unit == 'kW' else value"
@@ -179,6 +257,23 @@
       ],
       "expression": "sum(values)",
       "all_sources_required": true
+    },
+    "charger_noise": {
+      "applies_to": [
+        "ev_power_by_charger"
+      ],
+      "expression": "value if value >= 0 else (0 if value > -50 else value)",
+      "note": "In watts, after to_watts. A small negative value is meter noise and means no charging."
+    },
+    "sum_chargers": {
+      "applies_to": [
+        "ev_power_by_charger"
+      ],
+      "field": "ev_power_w",
+      "expression": "sum(values)",
+      "all_sources_required": true,
+      "unless_selected": "ev_power",
+      "note": "The total when no total sensor is selected. A sensor selected for more than one charger is counted once. While a charger is unavailable its last known value is used and ev_power_w is listed in stale. A charger that ev_chargers does not list counts only while its sensor has a valid value."
     },
     "phase_magnitude": {
       "applies_to": [

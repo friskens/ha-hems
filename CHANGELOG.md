@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.2.0a5
+
+- Select a power sensor and a car state of charge sensor per charger. When HEMS
+  lists more than one charger, the options show one step per charger. The
+  selection is stored by the charger's `uid`, so a new name or order keeps it.
+- Send `ev_power_by_uid` and `ev_soc_by_uid`. A charger whose sensor has no
+  valid value is left out; an old level or 0 is never sent instead.
+- Without a sensor for all chargers, `ev_power_w` is the sum of the chargers.
+  Every listed charger must then have a power sensor. The form refuses a
+  missing or repeated power sensor, and a Repair tells when HEMS lists a new
+  charger without one.
+- An optional sensor can now be cleared in the options. Before, the saved
+  sensor came back when the form was submitted.
+- Contract: the two per-charger fields are no longer `not_sent`. The new rules
+  `sum_chargers` and `charger_noise` describe the total and treat a small
+  negative power as no charging. Homes with one charger are unchanged.
+
+## 0.2.0a4
+
+- Contract: restore the optional `ev_power_by_uid` request field (measured
+  power per charger). It was documented in 0.1.0a6 but was left out when the
+  contract file became the source of `PROTOCOL.md`.
+- Contract: add the optional `ev_soc_by_uid` request field, the state of charge
+  of the car at each charger. `ev_soc_pct` still works and is used only when
+  exactly one charger is enabled in the service.
+- Contract: restore the limits of `load_power_w` (0 to 50 000 W, at most 10
+  entries). An invalid value there rejects the whole request with status 422.
+- No client change: the per-charger and per-load fields are still marked
+  `client_status: not_sent`. Proposal 8 describes one way to select the sensors.
+
 ## 0.2.0a3
 
 - Contract: `stale` follows Home Assistant's validity model instead of age.
