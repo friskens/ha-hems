@@ -93,6 +93,7 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 #### Units
 
 `W`, `kW`
+- **Note:** `Total power of all chargers.`
 - **Stale after s:** `null`
 
 ### `ev_soc`
@@ -102,6 +103,77 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 - **Domain:** `sensor`
 - **Device class:** `battery`
 - **Unit:** `%`
+- **Note:** `One car. Used only when exactly one charger is enabled in the service; with more than one, send ev_soc_by_uid.`
+- **Stale after s:** `null`
+
+### `ev_power_by_charger`
+
+- **Field:** `ev_power_by_uid`
+- **Keyed by:** `ev_chargers[].uid`
+- **Required:** `false`
+- **Per output entry:** `true`
+- **Domain:** `sensor`
+- **Device class:** `power`
+#### Units
+
+`W`, `kW`
+- **Min:** `0`
+- **Send as:** `{"<uid>": watts}`
+- **Note:** `For installations with more than one charger. Also send the total of all chargers in ev_power_w; these values are part of that total.`
+- **Zero is a measurement:** `true`
+- **Omit entry when:** `no valid measurement is available; never send 0 instead`
+- **On invalid:** `the service ignores the entry; the request is not rejected`
+- **Client status:** `not_sent`
+- **Stale after s:** `null`
+
+### `ev_soc_by_charger`
+
+- **Field:** `ev_soc_by_uid`
+- **Keyed by:** `ev_chargers[].uid`
+- **Required:** `false`
+- **Per output entry:** `true`
+- **Domain:** `sensor`
+- **Device class:** `battery`
+- **Unit:** `%`
+- **Max entries:** `8`
+- **Send as:** `{"<uid>": {"pct": 63.0, "age_s": 720, "app_age_s": 40, "src": "my_car"}}`
+- **Short form:** `{"<uid>": 63.0}`
+#### Entry
+
+##### Pct
+
+- **Type:** `number`
+- **Min:** `0`
+- **Max:** `100`
+- **Required:** `true`
+- **Meaning:** `state of charge of the car at this charger`
+##### Age s
+
+- **Type:** `number`
+- **Min:** `0`
+- **Unit:** `s`
+- **Required:** `false`
+- **Meaning:** `seconds since the value last changed in its source`
+- **Expression:** `now - last_changed`
+##### App age s
+
+- **Type:** `number`
+- **Min:** `0`
+- **Unit:** `s`
+- **Required:** `false`
+- **Meaning:** `seconds since the source last reported, also when the value was unchanged`
+- **Expression:** `now - last_reported`
+##### Src
+
+- **Type:** `string`
+- **Pattern:** `^[A-Za-z0-9._:-]{1,64}$`
+- **Required:** `false`
+- **Meaning:** `integration domain of the source; not an entity id`
+- **Note:** `One level per charger: the car connected to that charger. Takes precedence over ev_soc_pct.`
+- **Omit entry when:** `the source is unavailable or unknown, or it is not known which car is connected; never send 0 or an old value instead`
+- **Listed in stale:** `false`
+- **On invalid:** `the service ignores the entry, or the whole field above max_entries; the request is not rejected`
+- **Client status:** `not_sent`
 - **Stale after s:** `null`
 
 ### `grid_meter_current_l1`
@@ -155,6 +227,13 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 #### Units
 
 `W`, `kW`
+- **Min:** `0`
+- **Max:** `50000`
+- **Max entries:** `10`
+- **Send as:** `{"<load id>": watts}`
+- **Zero is a measurement:** `true`
+- **Omit entry when:** `no measurement is available; null is accepted`
+- **On invalid:** `the service rejects the whole request with status 422, including the battery telemetry in it`
 - **Client status:** `not_sent`
 - **Stale after s:** `null`
 
