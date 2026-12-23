@@ -208,3 +208,22 @@ input has had no value at all since start. A missing value is still never sent a
 
 When a change on the service side affects the client, a pull request against `docs/PROTOCOL.md`
 with a version increase will follow.
+
+## 8. Several chargers and several cars
+
+The service identifies a charger by its `uid`, which is listed in `ev_chargers` in every response
+and repeated in the charger's `loads[]` entry. Two optional request fields are keyed by it:
+`ev_power_by_uid` (measured power) and `ev_soc_by_uid` (state of charge of the connected car).
+The fields are described in `inputs.ev_power_by_charger` and `inputs.ev_soc_by_charger`.
+
+Suggestions for the client:
+
+1. Once a response has listed the chargers, offer two optional sensors per charger in the options:
+   power and state of charge. Store the selection by `uid`, so a renamed or reordered charger keeps
+   its sensors.
+2. Keep the existing single selections (`ev_power`, `ev_soc`) for homes with one charger. No
+   migration is needed.
+3. With more than one charger, send the sum in `ev_power_w` as today and add `ev_power_by_uid`.
+4. When several cars use the same charger, the level must be that of the car connected now. A user
+   can select a template sensor that returns the connected car's level, and `unknown` when that is
+   not known. The entry is then omitted.

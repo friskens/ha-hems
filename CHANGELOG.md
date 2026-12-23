@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0a4
+
+- Contract: restore the optional `ev_power_by_uid` request field (measured
+  power per charger). It was documented in 0.1.0a6 but was left out when the
+  contract file became the source of `PROTOCOL.md`.
+- Contract: add the optional `ev_soc_by_uid` request field, the state of charge
+  of the car at each charger. `ev_soc_pct` still works and is used only when
+  exactly one charger is enabled in the service.
+- Contract: restore the limits of `load_power_w` (0 to 50 000 W, at most 10
+  entries). An invalid value there rejects the whole request with status 422.
+- No client change: the per-charger and per-load fields are still marked
+  `client_status: not_sent`. Proposal 8 describes one way to select the sensors.
+
 ## 0.2.0a3
 
 - Contract: `stale` follows Home Assistant's validity model instead of age.
