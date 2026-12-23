@@ -122,8 +122,8 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 - **Note:** `For installations with more than one charger. Also send the total of all chargers in ev_power_w; these values are part of that total.`
 - **Zero is a measurement:** `true`
 - **Omit entry when:** `no valid measurement is available; never send 0 instead`
+- **Listed in stale:** `false`
 - **On invalid:** `the service ignores the entry; the request is not rejected`
-- **Client status:** `not_sent`
 - **Stale after s:** `null`
 
 ### `ev_soc_by_charger`
@@ -173,7 +173,6 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 - **Omit entry when:** `the source is unavailable or unknown, or it is not known which car is connected; never send 0 or an old value instead`
 - **Listed in stale:** `false`
 - **On invalid:** `the service ignores the entry, or the whole field above max_entries; the request is not rejected`
-- **Client status:** `not_sent`
 - **Stale after s:** `null`
 
 ### `grid_meter_current_l1`
@@ -243,7 +242,7 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 
 #### Applies to
 
-`grid_power`, `battery_power`, `solar_sources`, `ev_power`, `load_power`
+`grid_power`, `battery_power`, `solar_sources`, `ev_power`, `ev_power_by_charger`, `load_power`
 - **Expression:** `value * 1000 if unit == 'kW' else value`
 
 ### `to_amps`
@@ -271,6 +270,25 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 `solar_sources`
 - **Expression:** `sum(values)`
 - **All sources required:** `true`
+
+### `charger_noise`
+
+#### Applies to
+
+`ev_power_by_charger`
+- **Expression:** `value if value >= 0 else (0 if value > -50 else value)`
+- **Note:** `In watts, after to_watts. A small negative value is meter noise and means no charging.`
+
+### `sum_chargers`
+
+#### Applies to
+
+`ev_power_by_charger`
+- **Field:** `ev_power_w`
+- **Expression:** `sum(values)`
+- **All sources required:** `true`
+- **Unless selected:** `ev_power`
+- **Note:** `The total when no total sensor is selected. A sensor selected for more than one charger is counted once. While a charger is unavailable its last known value is used and ev_power_w is listed in stale. A charger that ev_chargers does not list counts only while its sensor has a valid value.`
 
 ### `phase_magnitude`
 

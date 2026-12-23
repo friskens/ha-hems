@@ -45,6 +45,14 @@ The default branch is intentionally unavailable in HACS: published GitHub
 Releases supply the matching update announcement. This repository is not in the
 HACS default catalogue.
 
+## Several chargers
+
+When HEMS lists more than one charger, open the options of HEMS Client: after
+the measurement sources there is one step per charger with two optional
+sensors, charging power and the car's state of charge. If several cars use the
+same charger, select a sensor that follows the connected car and is `unknown`
+when it is not known which car that is.
+
 ## Important migration from 0.1
 
 0.1 adapter scripts are not run by 0.2. Before upgrading an active system,

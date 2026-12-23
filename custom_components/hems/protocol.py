@@ -344,6 +344,17 @@ def changed(current, previous):
         if key == "phase_current_a":
             if any(abs(current_a - previous_a) >= 1 for current_a, previous_a in zip(value, previous[key])):
                 return True
+        elif isinstance(value, Mapping):
+            # Values keyed by charger. Ages grow on every exchange and are not a change.
+            if value.keys() != previous[key].keys():
+                return True
+            for uid, entry in value.items():
+                before = previous[key][uid]
+                if isinstance(entry, Mapping):
+                    if abs(entry["pct"] - before["pct"]) >= 1:
+                        return True
+                elif abs(entry - before) >= 200:
+                    return True
         elif abs(value - previous[key]) >= (1 if key in {"soc", "ev_soc_pct"} else 200):
             return True
     return False

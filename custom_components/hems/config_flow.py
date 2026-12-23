@@ -11,12 +11,30 @@ from .const import DOMAIN
 from .contract import load_bundled_contract
 from .protocol import ProtocolError, endpoint
 from .telemetry_config import (
+    CHARGER_OPTIONS_KEY,
+    charger_choices,
+    charger_inputs,
+    charger_power_error,
     defaults_for_contract,
     is_selectable,
     option_flag_key,
     option_key,
+    saved_chargers,
     selection_errors,
 )
+
+
+def entity_selector(input_spec):
+    """Build the entity selector for one contract input."""
+    config = {"domain": input_spec.domain, "multiple": input_spec.multiple}
+    if input_spec.device_class:
+        config["device_class"] = input_spec.device_class
+    return selector.EntitySelector(selector.EntitySelectorConfig(**config))
+
+
+def optional_field(key, value):
+    """Suggest a saved optional value; a default would return when the user clears it."""
+    return vol.Optional(key, description={"suggested_value": value})
 
 
 def measurement_schema(contract, defaults):
@@ -32,17 +50,28 @@ def measurement_schema(contract, defaults):
         if not is_selectable(input_spec):
             continue
         key = option_key(input_spec.key)
-        marker = vol.Required if input_spec.required else vol.Optional
         default = defaults.get(key, [] if input_spec.multiple else None)
-        field = marker(key, default=default) if default is not None else marker(key)
-        selector_config = {"domain": input_spec.domain, "multiple": input_spec.multiple}
-        if input_spec.device_class:
-            selector_config["device_class"] = input_spec.device_class
-        schema[field] = selector.EntitySelector(selector.EntitySelectorConfig(**selector_config))
+        if not input_spec.required:
+            field = optional_field(key, default)
+        elif default is not None:
+            field = vol.Required(key, default=default)
+        else:
+            field = vol.Required(key)
+        schema[field] = entity_selector(input_spec)
         for option in input_spec.options:
             flag = option_flag_key(input_spec.key, option)
             schema[vol.Optional(flag, default=defaults.get(flag, False))] = bool
     return vol.Schema(schema)
+
+
+def charger_schema(contract, sources):
+    """Build the selectors for one charger from the contract's per-charger inputs."""
+    return vol.Schema(
+        {
+            optional_field(option_key(item.key), sources.get(item.key)): entity_selector(item)
+            for item in charger_inputs(contract)
+        }
+    )
 
 
 def measurement_errors(contract, data):
@@ -117,17 +146,81 @@ class HemsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class HemsOptionsFlow(config_entries.OptionsFlow):
+    def __init__(self):
+        self.selection = None
+        # {uid: label}, {uid: {input key: entity id}} and the uids still to show.
+        self.chargers, self.sources, self.pending = {}, None, []
+        self.listed = None
+
     async def async_step_init(self, user_input=None):
         contract = load_bundled_contract()
         if user_input is not None and not measurement_errors(contract, user_input):
             # Saving migrates legacy a9 names to contract-derived keys.  The
             # client only reads selected sources and publishes HEMS decisions.
-            return self.async_create_entry(title="", data=user_input)
+            if self.sources is None:
+                runtime = getattr(self.config_entry, "runtime_data", None)
+                state = runtime.chargers if runtime else None
+                self.chargers = charger_choices(state and state.entries, self.config_entry.options)
+                self.listed = state.listed if state and state.entries is not None else None
+                self.sources = {
+                    uid: item["sources"] for uid, item in saved_chargers(self.config_entry.options).items()
+                }
+            if not self.chargers:
+                return self.async_create_entry(title="", data=user_input)
+            self.selection = user_input
+            self.pending = list(self.chargers)
+            return await self.async_step_charger()
+        return self._show_sources(
+            contract, measurement_errors(contract, user_input) if user_input is not None else {}
+        )
+
+    def _show_sources(self, contract, errors):
+        """Show the first step, with what the user entered if a later step sends them back."""
+        current = self.config_entry.options if self.selection is None else self.selection
         return self.async_show_form(
             step_id="init",
-            data_schema=measurement_schema(contract, defaults_for_contract(contract, self.config_entry.options)),
-            errors=measurement_errors(contract, user_input) if user_input is not None else {},
+            data_schema=measurement_schema(contract, defaults_for_contract(contract, current)),
+            errors=errors,
         )
+
+    async def async_step_charger(self, user_input=None):
+        """Select the sensors of one charger at a time, stored by HEMS uid."""
+        contract = load_bundled_contract()
+        if user_input is not None:
+            self.sources[self.pending.pop(0)] = {
+                item.key: user_input[option_key(item.key)]
+                for item in charger_inputs(contract)
+                if user_input.get(option_key(item.key))
+            }
+            if not self.pending:
+                options = {
+                    **self.selection,
+                    CHARGER_OPTIONS_KEY: {
+                        uid: {"name": self.chargers[uid], "sources": sources}
+                        for uid, sources in self.sources.items()
+                        if sources
+                    },
+                }
+                if error := charger_power_error(contract, options, self.listed or ()):
+                    # Either step can hold the sensor to change, so start over with everything kept.
+                    return self._show_sources(contract, {"base": error})
+                return self.async_create_entry(title="", data=options)
+        uid = self.pending[0]
+        unlisted = self.listed is not None and uid not in self.listed
+        return self.async_show_form(
+            step_id="unlisted_charger" if unlisted else "charger",
+            data_schema=charger_schema(contract, self.sources.get(uid, {})),
+            description_placeholders={
+                "charger": self.chargers[uid],
+                "number": str(len(self.chargers) - len(self.pending) + 1),
+                "count": str(len(self.chargers)),
+            },
+            last_step=len(self.pending) == 1,
+        )
+
+    async def async_step_unlisted_charger(self, user_input=None):
+        """The same selection for a saved charger that HEMS does not list right now."""
+        return await self.async_step_charger(user_input)
 
     # This flow deliberately has no adapter/options step: local automations
     # consume the exposed decision and are solely responsible for execution.

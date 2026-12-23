@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0a5
+
+- Select a power sensor and a car state of charge sensor per charger. When HEMS
+  lists more than one charger, the options show one step per charger. The
+  selection is stored by the charger's `uid`, so a new name or order keeps it.
+- Send `ev_power_by_uid` and `ev_soc_by_uid`. A charger whose sensor has no
+  valid value is left out; an old level or 0 is never sent instead.
+- Without a sensor for all chargers, `ev_power_w` is the sum of the chargers.
+  Every listed charger must then have a power sensor. The form refuses a
+  missing or repeated power sensor, and a Repair tells when HEMS lists a new
+  charger without one.
+- An optional sensor can now be cleared in the options. Before, the saved
+  sensor came back when the form was submitted.
+- Contract: the two per-charger fields are no longer `not_sent`. The new rules
+  `sum_chargers` and `charger_noise` describe the total and treat a small
+  negative power as no charging. Homes with one charger are unchanged.
+
 ## 0.2.0a4
 
 - Contract: restore the optional `ev_power_by_uid` request field (measured

@@ -17,6 +17,13 @@ from .contract import ContractInput, HemsContract
 
 OPTION_PREFIX = "telemetry_"
 
+# Sensors that belong to one charger: {uid: {"name": label, "sources": {input key: entity id}}}.
+# The HEMS uid is the identity; the name is only a label for the options form.
+CHARGER_OPTIONS_KEY = "charger_sources"
+CHARGER_KEY = "ev_chargers[].uid"
+# Repair for a listed charger that the total would leave out.
+CHARGER_POWER_ISSUE = "charger_power"
+
 # These aliases retain existing a9 selections during the move to contract input
 # keys.  They are intentionally one-way: newly saved options use only the
 # contract-derived names.
@@ -51,6 +58,126 @@ def is_selectable(input_spec: ContractInput) -> bool:
     would silently change the contract's meaning.
     """
     return input_spec.definition.get("per_output_entry") is not True
+
+
+def charger_inputs(contract: HemsContract) -> tuple[ContractInput, ...]:
+    """Return the inputs that the contract keys by charger uid and the client sends."""
+    return tuple(
+        item
+        for item in contract.inputs.values()
+        if item.definition.get("per_output_entry") is True
+        and item.definition.get("keyed_by") == CHARGER_KEY
+        and item.definition.get("client_status") != "not_sent"
+    )
+
+
+def saved_chargers(options: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return well-formed saved charger selections, without entity lookup."""
+    stored = options.get(CHARGER_OPTIONS_KEY)
+    if not isinstance(stored, Mapping):
+        return {}
+    chargers: dict[str, dict[str, Any]] = {}
+    for uid, item in stored.items():
+        sources = item.get("sources") if isinstance(item, Mapping) else None
+        if not isinstance(uid, str) or not uid or not isinstance(sources, Mapping):
+            continue
+        selected = {
+            key: entity for key, entity in sources.items() if isinstance(entity, str) and entity
+        }
+        if selected:
+            name = item.get("name")
+            chargers[uid] = {"name": name if isinstance(name, str) and name else uid, "sources": selected}
+    return chargers
+
+
+def charger_sources(input_key: str, options: Mapping[str, Any]) -> dict[str, str]:
+    """Return {uid: entity id} for one per-charger input."""
+    return {
+        uid: item["sources"][input_key]
+        for uid, item in saved_chargers(options).items()
+        if input_key in item["sources"]
+    }
+
+
+def charger_choices(
+    listed: Iterable[Mapping[str, Any]] | None, options: Mapping[str, Any]
+) -> dict[str, str]:
+    """Return {uid: label} for the chargers to configure, or nothing for a single charger.
+
+    One charger is covered by the ordinary EV selections.  A saved charger that
+    HEMS does not list right now is kept, so a temporary absence never drops
+    its sensors.
+    """
+    choices: dict[str, str] = {}
+    for entry in listed or ():
+        uid = entry.get("uid")
+        if isinstance(uid, str) and uid.strip():
+            labels = (entry.get("name"), entry.get("id"), uid)
+            choices[uid] = next(text for text in labels if isinstance(text, str) and text.strip())
+    saved = saved_chargers(options)
+    if len(choices) < 2 and not saved:
+        return {}
+    for uid, item in saved.items():
+        choices.setdefault(uid, item["name"])
+    return choices
+
+
+def total_rule(contract: HemsContract, input_key: str) -> Mapping[str, Any] | None:
+    """Return the contract rule that totals a per-charger input, if it has one."""
+    rules = contract.raw.get("rules", {})
+    for rule in rules.values() if isinstance(rules, Mapping) else ():
+        if (
+            isinstance(rule, Mapping)
+            and isinstance(rule.get("field"), str)
+            and isinstance(rule.get("expression"), str)
+            and isinstance(rule.get("applies_to"), tuple)
+            and input_key in rule["applies_to"]
+        ):
+            return rule
+    return None
+
+
+def total_is_selected(contract: HemsContract, rule: Mapping[str, Any], options: Mapping[str, Any]) -> bool:
+    """Whether the user selected a sensor for the total itself."""
+    total = contract.input(rule.get("unless_selected", ""))
+    return total is not None and bool(selected_entities(total, options))
+
+
+def incomplete_charger_totals(
+    contract: HemsContract, options: Mapping[str, Any], listed: Iterable[str]
+) -> set[str]:
+    """Return per-charger inputs whose total would leave out a listed charger."""
+    listed = set(listed)
+    incomplete = set()
+    for input_spec in charger_inputs(contract):
+        rule = total_rule(contract, input_spec.key)
+        if rule is None or total_is_selected(contract, rule, options):
+            continue
+        selected = charger_sources(input_spec.key, options)
+        if selected and listed - selected.keys():
+            incomplete.add(input_spec.key)
+    return incomplete
+
+
+def charger_power_error(
+    contract: HemsContract, options: Mapping[str, Any], listed: Iterable[str]
+) -> str | None:
+    """Return the form error for power sensors that cannot add up, if any."""
+    listed = set(listed)
+    if incomplete_charger_totals(contract, options, listed):
+        return "incomplete_charger_power"
+    for input_spec in charger_inputs(contract):
+        rule = total_rule(contract, input_spec.key)
+        if rule is None:
+            continue
+        sources = [
+            entity for uid, entity in charger_sources(input_spec.key, options).items() if uid in listed
+        ]
+        total = contract.input(rule.get("unless_selected", ""))
+        reused = total is not None and len(sources) > 1 and set(selected_entities(total, options)) & set(sources)
+        if reused or len(set(sources)) < len(sources):
+            return "duplicate_charger_power"
+    return None
 
 
 def defaults_for_contract(contract: HemsContract, existing: Mapping[str, Any]) -> dict[str, Any]:
@@ -134,10 +261,16 @@ def invalid_configured_inputs(
     Repair.  Freshness is handled by telemetry exchange, not this function.
     """
     invalid = set(selection_errors(contract, options))
-    for input_spec in contract.inputs.values():
-        if not is_selectable(input_spec):
-            continue
-        for entity_id in selected_entities(input_spec, options):
+    selected = [
+        (input_spec, selected_entities(input_spec, options))
+        for input_spec in contract.inputs.values()
+        if is_selectable(input_spec)
+    ] + [
+        (input_spec, tuple(charger_sources(input_spec.key, options).values()))
+        for input_spec in charger_inputs(contract)
+    ]
+    for input_spec, entities in selected:
+        for entity_id in entities:
             state = lookup(entity_id)
             if state is None or state.domain != input_spec.domain:
                 invalid.add(input_spec.key)

@@ -19,8 +19,8 @@
           "telemetry_grid_power": "Grid power",
           "telemetry_battery_power": "Battery power",
           "telemetry_solar_sources": "PV production sources",
-          "telemetry_ev_power": "EV charging power (optional)",
-          "telemetry_ev_soc": "EV SOC (optional)",
+          "telemetry_ev_power": "EV charging power, all chargers (optional)",
+          "telemetry_ev_soc": "EV SOC, home with one charger (optional)",
           "telemetry_grid_meter_current_l1": "Grid meter current L1 (optional)",
           "telemetry_grid_meter_current_l2": "Grid meter current L2 (optional)",
           "telemetry_grid_meter_current_l3": "Grid meter current L3 (optional)",
@@ -55,8 +55,8 @@
           "telemetry_grid_power": "Grid power",
           "telemetry_battery_power": "Battery power",
           "telemetry_solar_sources": "PV production sources",
-          "telemetry_ev_power": "EV charging power (optional)",
-          "telemetry_ev_soc": "EV SOC (optional)",
+          "telemetry_ev_power": "EV charging power, all chargers (optional)",
+          "telemetry_ev_soc": "EV SOC, home with one charger (optional)",
           "telemetry_grid_meter_current_l1": "Grid meter current L1 (optional)",
           "telemetry_grid_meter_current_l2": "Grid meter current L2 (optional)",
           "telemetry_grid_meter_current_l3": "Grid meter current L3 (optional)",
@@ -74,12 +74,38 @@
           "invert_grid_power": "Invert grid power sign",
           "invert_battery_power": "Invert battery power sign"
         }
+      },
+      "charger": {
+        "title": "Charger sensors",
+        "description": "Sensors for **{charger}** (charger {number} of {count}). Both are optional.\n\nIf no charging power for all chargers was selected in the previous step, HEMS Client sends the sum of the chargers. Select the power of every charger in that case.",
+        "data": {
+          "telemetry_ev_power_by_charger": "Charging power (optional)",
+          "telemetry_ev_soc_by_charger": "Car state of charge (optional)"
+        },
+        "data_description": {
+          "telemetry_ev_power_by_charger": "The power of this charger only.",
+          "telemetry_ev_soc_by_charger": "The level of the car connected to this charger. If several cars use the charger, select a sensor that follows the connected car and is unknown when it is not known which car that is."
+        }
+      },
+      "unlisted_charger": {
+        "title": "Charger sensors",
+        "description": "HEMS does not list **{charger}** right now (charger {number} of {count}). Keep its sensors if the charger is only turned off in HEMS. Clear them if it has been removed or replaced.",
+        "data": {
+          "telemetry_ev_power_by_charger": "Charging power (optional)",
+          "telemetry_ev_soc_by_charger": "Car state of charge (optional)"
+        },
+        "data_description": {
+          "telemetry_ev_power_by_charger": "The power of this charger only.",
+          "telemetry_ev_soc_by_charger": "The level of the car connected to this charger. If several cars use the charger, select a sensor that follows the connected car and is unknown when it is not known which car that is."
+        }
       }
     },
     "error": {
       "invalid_measurements": "Select every required source and every member of a selected input group.",
       "missing_solar": "Select at least one PV production source.",
-      "incomplete_phase_current": "Select all three phase-current sensors, or leave all of them empty."
+      "incomplete_phase_current": "Select all three phase-current sensors, or leave all of them empty.",
+      "incomplete_charger_power": "Every charger needs a power sensor when no sensor for all chargers is selected. Select one per charger in the next steps, or select the power of all chargers here.",
+      "duplicate_charger_power": "The same power sensor is selected more than once. Each charger needs its own sensor, and the power of all chargers must be a sensor that measures all of them together."
     }
   },
   "entity": {
@@ -143,6 +169,10 @@
     "telemetry_input_invalid": {
       "title": "HEMS telemetry input needs attention",
       "description": "The configured source for {input} is missing or no longer matches the HEMS contract. Select a compatible existing sensor in HEMS Client options."
+    },
+    "charger_power_incomplete": {
+      "title": "A charger has no power sensor",
+      "description": "HEMS lists a charger without a power sensor, so the total charging power that is sent is too low. Open the HEMS Client options and select a power sensor for every charger, or one sensor for all chargers."
     }
   }
 }

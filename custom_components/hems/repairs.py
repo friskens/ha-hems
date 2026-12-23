@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN
+from .telemetry_config import CHARGER_POWER_ISSUE
 
 
 def issue_id(entry_id: str, input_key: str) -> str:
@@ -44,6 +45,8 @@ async def async_set_input_issues(
             # RepairsFlow, so claiming a fix action would lead to a dead end.
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
-            translation_key="telemetry_input_invalid",
+            translation_key=(
+                "charger_power_incomplete" if key == CHARGER_POWER_ISSUE else "telemetry_input_invalid"
+            ),
             translation_placeholders={"input": key},
         )
