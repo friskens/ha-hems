@@ -45,11 +45,24 @@ The default branch is intentionally unavailable in HACS: published GitHub
 Releases supply the matching update announcement. This repository is not in the
 HACS default catalogue.
 
+## Chargers and loads
+
+When HEMS lists a charger, the options show a step after the measurement
+sources where you can select a sensor that is on while a car is connected to
+that charger. For each deferrable load in HEMS there is a step with two optional
+sensors: its power, and one reading such as a water temperature. The limits for
+that reading are set in HEMS. The steps appear when HEMS has answered once.
+If the charger only has a status in text, make a template binary sensor with an
+availability template, so a lost connection is not read as a connected car.
+[docs/INSTALL_SV.md](docs/INSTALL_SV.md) has an example. HEMS Client only reads these sensors; your
+automations still operate the charger and the loads.
+
 ## Several chargers
 
 When HEMS lists more than one charger, open the options of HEMS Client: after
-the measurement sources there is one step per charger with two optional
-sensors, charging power and the car's state of charge. If several cars use the
+the measurement sources there is one step per charger with three optional
+sensors: charging power, the car's state of charge and whether a car is
+connected. If several cars use the
 same charger, select a sensor that follows the connected car and is `unknown`
 when it is not known which car that is.
 

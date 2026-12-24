@@ -228,3 +228,21 @@ Built in 0.2.0a5 as follows:
 4. When several cars use the same charger, the level must be that of the car connected now. A user
    can select a template sensor that returns the connected car's level, and `unknown` when that is
    not known. The entry is then omitted.
+
+## 9. Connected car, load power and one reading per load
+
+Three optional sensors that belong to an entry the service lists. They are described in
+`inputs.ev_cable_by_charger`, `inputs.load_power` and `inputs.load_sensor`.
+
+Built in 0.2.0a6 as follows:
+
+1. The options show one step per charger and one per deferrable load, once a response has listed
+   them. The selection is stored by the charger's `uid` or the load's `id`.
+2. **Connected car:** a binary sensor of the charger. A charger that only has a status in text needs
+   a template binary sensor with an availability template, so a lost connection is not read as a
+   connected car.
+3. **Load power:** the measured power described in section 5. The client leaves out a value outside
+   the limits and never sends more entries than the contract allows.
+4. **Load reading:** any numeric sensor. The client sends the value, its unit and its age. The
+   customer sets the limits in the service, and the result arrives as the ordinary `on` or `off` in
+   `loads[]`.

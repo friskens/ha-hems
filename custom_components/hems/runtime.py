@@ -15,6 +15,7 @@ from .measurements import (
     MeasurementCache,
     Observation,
     collect_per_charger,
+    collect_per_load,
     collect_with_sources,
 )
 from .protocol import ProtocolError, due
@@ -51,6 +52,8 @@ class Runtime:
         self.measurements, self.invalid = {}, []
         self.measurement_cache = MeasurementCache()
         self.chargers = ChargerState()
+        # Deferrable loads from the latest response that listed any.
+        self.loads = ()
         self.previous = {}
         self.last_attempt = self.last_success = 0
         self.interval = DEFAULT_INTERVAL
@@ -81,6 +84,7 @@ class Runtime:
             state.last_reported.timestamp(),
             state.last_changed.timestamp(),
             registered.platform if registered else None,
+            state.attributes.get("device_class"),
         )
 
     def _selected_state(self, entity_id):
@@ -182,7 +186,12 @@ class Runtime:
             # and values rejected as non-numeric/invalid by collection.
             self.invalid if self.contract.stale_on_invalid_sources else (),
         )
-        self.measurements.update(collect_per_charger(self.options, self.observe, now, self.contract))
+        self.measurements.update(
+            collect_per_charger(self.options, self.observe, now, self.contract, self.chargers)
+        )
+        self.measurements.update(
+            collect_per_load(self.options, self.observe, now, self.contract, {load["id"] for load in self.loads})
+        )
         # A previously valid required value remains usable (and eventually
         # appears in ``stale``).  Only a required value never observed since
         # startup prevents the exchange.
@@ -219,6 +228,9 @@ class Runtime:
                 self.decision = decision
                 if decision.ev_chargers is not None:
                     self.chargers.entries = decision.ev_chargers
+                self.loads = tuple(
+                    load for load in decision.loads or () if load.get("kind") == "deferrable"
+                ) or self.loads
                 self.last_success = decision.received_at
                 self.previous = dict(self.measurements)
                 if self.status == "observation_error":

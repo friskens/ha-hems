@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0a6
+
+- Select a sensor per charger that tells whether a car is connected. It is sent
+  in the new optional field `ev_state_by_uid`. Homes with one charger get one
+  short step for it.
+- Select a power sensor per deferrable load, sent in `load_power_w`. A value
+  outside the limits of the contract is left out, because the service would
+  otherwise reject the whole request.
+- Select one sensor per deferrable load, for example a water temperature, sent
+  in the new optional field `load_sensor_by_id`. The limits are set in HEMS.
+- In a home with one charger that has a sensor for a connected car, the ordinary
+  EV sensors are also sent by the charger's `uid`, so the age of the car's state
+  of charge is included. This never happens while sensors are saved for another
+  charger.
+- Contract: `ev_cable_by_charger` and `load_sensor` are new, and `load_power` is
+  no longer `not_sent`. A per-entry input may leave out its unit. The rule
+  `charger_noise` is now `meter_noise` and also applies to loads.
+
 ## 0.2.0a5
 
 - Select a power sensor and a car state of charge sensor per charger. When HEMS

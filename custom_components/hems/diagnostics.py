@@ -1,7 +1,7 @@
 """Intentionally small diagnostics: no keys, URL, entity IDs or raw responses."""
 
 from .const import VERSION
-from .telemetry_config import saved_chargers
+from .telemetry_config import saved_chargers, saved_loads
 
 
 async def async_get_config_entry_diagnostics(hass, entry):
@@ -21,5 +21,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
         ),
         "configured_charger_fields": [
             sorted(item["sources"]) for item in saved_chargers(runtime.options).values()
+        ],
+        "configured_load_fields": [
+            sorted(item["sources"]) for item in saved_loads(runtime.options).values()
         ],
     }

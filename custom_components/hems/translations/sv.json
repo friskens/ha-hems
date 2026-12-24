@@ -13,7 +13,7 @@
       },
       "measurements": {
         "title": "Mätkällor",
-        "description": "Positiv näteffekt betyder import; positiv batterieffekt betyder laddning. Solproduktionen ska inkludera direkt batteriladdning. Välj solsensorer som inte överlappar.\n\nObservera: HEMS kontrollerar inte åldern på bilens laddnivå. Se till att källintegrationen håller värdet aktuellt och markerar det som otillgängligt när det inte kan användas.",
+        "description": "Positiv näteffekt betyder import; positiv batterieffekt betyder laddning. Solproduktionen ska inkludera direkt batteriladdning. Välj solsensorer som inte överlappar.\n\nObservera: HEMS kan inte alltid se hur gammal bilens laddnivå är. Se till att källintegrationen håller värdet aktuellt och markerar det som otillgängligt när det inte kan användas.",
         "data": {
           "telemetry_battery_soc": "Batteriets laddnivå",
           "telemetry_grid_power": "Näteffekt",
@@ -49,7 +49,7 @@
     "step": {
       "init": {
         "title": "Mätkällor",
-        "description": "När du sparar laddas integrationen om. HEMS Client ändrar aldrig hårdvarans inställningar.\n\nObservera: HEMS kontrollerar inte åldern på bilens laddnivå. Se till att källintegrationen håller värdet aktuellt och markerar det som otillgängligt när det inte kan användas.",
+        "description": "När du sparar laddas integrationen om. HEMS Client ändrar aldrig hårdvarans inställningar.\n\nObservera: HEMS kan inte alltid se hur gammal bilens laddnivå är. Se till att källintegrationen håller värdet aktuellt och markerar det som otillgängligt när det inte kan användas.",
         "data": {
           "telemetry_battery_soc": "Batteriets laddnivå",
           "telemetry_grid_power": "Näteffekt",
@@ -77,26 +77,64 @@
       },
       "charger": {
         "title": "Laddboxens sensorer",
-        "description": "Sensorer för **{charger}** (laddbox {number} av {count}). Båda är valfria.\n\nOm ingen laddeffekt för alla laddboxar valdes i förra steget skickar HEMS Client summan av laddboxarna. Välj då effekten för varje laddbox.",
+        "description": "Sensorer för **{name}** (laddbox {number} av {count}). Alla är valfria.\n\nOm ingen laddeffekt för alla laddboxar valdes i första steget skickar HEMS Client summan av laddboxarna. Välj då effekten för varje laddbox.",
         "data": {
           "telemetry_ev_power_by_charger": "Laddeffekt (valfritt)",
-          "telemetry_ev_soc_by_charger": "Bilens laddnivå (valfritt)"
+          "telemetry_ev_soc_by_charger": "Bilens laddnivå (valfritt)",
+          "telemetry_ev_cable_by_charger": "Bil inkopplad (valfritt)"
         },
         "data_description": {
           "telemetry_ev_power_by_charger": "Effekten för bara den här laddboxen.",
-          "telemetry_ev_soc_by_charger": "Laddnivån för bilen som är inkopplad i den här laddboxen. Om flera bilar använder laddboxen väljer du en sensor som följer den inkopplade bilen och är okänd när det inte går att veta vilken bil det är."
+          "telemetry_ev_soc_by_charger": "Laddnivån för bilen som är inkopplad i den här laddboxen. Om flera bilar använder laddboxen väljer du en sensor som följer den inkopplade bilen och är okänd när det inte går att veta vilken bil det är.",
+          "telemetry_ev_cable_by_charger": "På när en bil är inkopplad i den här laddboxen, också när den inte laddar. Välj laddboxens sensor, inte bilens. Har laddboxen bara en status i text gör du en binär template-sensor av den."
+        }
+      },
+      "single_charger": {
+        "title": "Laddboxens sensor",
+        "description": "Sensor för **{name}**. Den är valfri. Laddeffekten och bilens laddnivå väljs i första steget.",
+        "data": {
+          "telemetry_ev_cable_by_charger": "Bil inkopplad (valfritt)"
+        },
+        "data_description": {
+          "telemetry_ev_cable_by_charger": "På när en bil är inkopplad i den här laddboxen, också när den inte laddar. Välj laddboxens sensor, inte bilens. Har laddboxen bara en status i text gör du en binär template-sensor av den."
         }
       },
       "unlisted_charger": {
         "title": "Laddboxens sensorer",
-        "description": "HEMS listar inte **{charger}** just nu (laddbox {number} av {count}). Behåll sensorerna om laddboxen bara är avstängd i HEMS. Ta bort dem om den är borttagen eller utbytt.",
+        "description": "HEMS listar inte **{name}** just nu (laddbox {number} av {count}). Behåll sensorerna om laddboxen bara är avstängd i HEMS. Ta bort dem om den är borttagen eller utbytt.",
         "data": {
           "telemetry_ev_power_by_charger": "Laddeffekt (valfritt)",
-          "telemetry_ev_soc_by_charger": "Bilens laddnivå (valfritt)"
+          "telemetry_ev_soc_by_charger": "Bilens laddnivå (valfritt)",
+          "telemetry_ev_cable_by_charger": "Bil inkopplad (valfritt)"
         },
         "data_description": {
           "telemetry_ev_power_by_charger": "Effekten för bara den här laddboxen.",
-          "telemetry_ev_soc_by_charger": "Laddnivån för bilen som är inkopplad i den här laddboxen. Om flera bilar använder laddboxen väljer du en sensor som följer den inkopplade bilen och är okänd när det inte går att veta vilken bil det är."
+          "telemetry_ev_soc_by_charger": "Laddnivån för bilen som är inkopplad i den här laddboxen. Om flera bilar använder laddboxen väljer du en sensor som följer den inkopplade bilen och är okänd när det inte går att veta vilken bil det är.",
+          "telemetry_ev_cable_by_charger": "På när en bil är inkopplad i den här laddboxen, också när den inte laddar. Välj laddboxens sensor, inte bilens. Har laddboxen bara en status i text gör du en binär template-sensor av den."
+        }
+      },
+      "load": {
+        "title": "Lastens sensorer",
+        "description": "Sensorer för **{name}** (last {number} av {count}). Båda är valfria.",
+        "data": {
+          "telemetry_load_power": "Effekt (valfritt)",
+          "telemetry_load_sensor": "Givare för gränserna (valfritt)"
+        },
+        "data_description": {
+          "telemetry_load_power": "Effekten för bara den här lasten. HEMS använder den när \"HEMS kan läsa lastens förbrukning\" är på för lasten i HEMS.",
+          "telemetry_load_sensor": "En sensor med ett tal, till exempel varmvattnets temperatur. När HEMS har fått ett värde ställer du in lägsta och högsta gräns för lasten i HEMS."
+        }
+      },
+      "unlisted_load": {
+        "title": "Lastens sensorer",
+        "description": "HEMS listar inte **{name}** just nu (last {number} av {count}). Behåll sensorerna om lasten finns kvar i HEMS. Ta bort dem om den är borttagen.",
+        "data": {
+          "telemetry_load_power": "Effekt (valfritt)",
+          "telemetry_load_sensor": "Givare för gränserna (valfritt)"
+        },
+        "data_description": {
+          "telemetry_load_power": "Effekten för bara den här lasten. HEMS använder den när \"HEMS kan läsa lastens förbrukning\" är på för lasten i HEMS.",
+          "telemetry_load_sensor": "En sensor med ett tal, till exempel varmvattnets temperatur. När HEMS har fått ett värde ställer du in lägsta och högsta gräns för lasten i HEMS."
         }
       }
     },
@@ -105,7 +143,9 @@
       "missing_solar": "Välj minst en sensor för solproduktion.",
       "incomplete_phase_current": "Välj alla tre fasströmssensorer, eller lämna alla tomma.",
       "incomplete_charger_power": "Varje laddbox behöver en effektsensor när ingen sensor för alla laddboxar är vald. Välj en per laddbox i nästa steg, eller välj laddeffekten för alla laddboxar här.",
-      "duplicate_charger_power": "Samma effektsensor är vald mer än en gång. Varje laddbox behöver en egen sensor, och laddeffekten för alla laddboxar ska vara en sensor som mäter alla tillsammans."
+      "duplicate_charger_power": "Samma effektsensor är vald mer än en gång. Varje laddbox behöver en egen sensor, och laddeffekten för alla laddboxar ska vara en sensor som mäter alla tillsammans.",
+      "duplicate_charger_cable": "Samma sensor för inkopplad bil är vald för mer än en laddbox. Varje laddbox behöver en egen sensor.",
+      "duplicate_load_power": "Samma effektsensor är vald för mer än en last. Varje last behöver en egen sensor."
     }
   },
   "entity": {

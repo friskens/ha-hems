@@ -61,7 +61,7 @@ def observations(**changes):
 
 def test_contract_declares_which_inputs_belong_to_a_charger():
     contract = load_bundled_contract()
-    assert [item.key for item in charger_inputs(contract)] == [POWER, SOC]
+    assert [item.key for item in charger_inputs(contract)] == [POWER, SOC, "ev_cable_by_charger"]
 
 
 def test_two_chargers_are_sent_by_uid_in_watts_and_percent():
@@ -260,11 +260,11 @@ def test_malformed_saved_options_are_ignored(stored):
     assert collect_per_charger(options, observations().get, 1000, load_bundled_contract()) == {}
 
 
-def test_charger_form_is_offered_only_for_several_chargers():
+def test_every_listed_charger_can_be_configured():
     one = ({"id": "ev_1", "uid": "aaa", "name": "Garage"},)
     two = (*one, {"id": "ev_2", "uid": "bbb", "name": "Driveway"})
     assert charger_choices(None, BASE) == {}
-    assert charger_choices(one, BASE) == {}
+    assert charger_choices(one, BASE) == {"aaa": "Garage"}
     assert charger_choices(two, BASE) == {"aaa": "Garage", "bbb": "Driveway"}
 
 
@@ -365,4 +365,3 @@ def test_contract_no_longer_marks_the_charger_fields_as_not_sent():
     inputs = json.loads(bundled_contract_path().read_text(encoding="utf-8"))["inputs"]
     assert "client_status" not in inputs[POWER]
     assert "client_status" not in inputs[SOC]
-    assert inputs["load_power"]["client_status"] == "not_sent"

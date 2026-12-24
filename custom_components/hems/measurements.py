@@ -10,8 +10,13 @@ from .local_transformations import TransformationError, evaluate, expression_use
 from .telemetry_config import (
     charger_inputs,
     charger_sources,
+    has_own_sensor,
     is_selectable,
+    load_inputs,
+    load_sources,
+    one_charger_source,
     option_flag_key,
+    saved_chargers,
     selected_entities,
     total_is_selected,
     total_rule,
@@ -26,6 +31,7 @@ class Observation:
     changed_at: float | None = None
     # Integration domain of the source, never its entity id.
     source: str | None = None
+    device_class: str | None = None
 
 
 @dataclass
@@ -40,6 +46,11 @@ class ChargerState:
     @property
     def listed(self) -> set[str]:
         return {entry["uid"] for entry in self.entries or () if entry.get("uid")}
+
+    @property
+    def only(self) -> str | None:
+        """The uid of the charger in a home with exactly one."""
+        return next(iter(self.listed)) if len(self.entries or ()) == len(self.listed) == 1 else None
 
 
 def normalize(observation, now, kind, max_age=120, invert=False):
@@ -282,22 +293,50 @@ def collect_contract_with_sources(options, observe, now, contract, chargers=None
     return sample, sorted(invalid), reported
 
 
-def collect_per_charger(options, observe, now, contract):
+def collect_per_charger(options, observe, now, contract, chargers=None):
     """Collect ``{field: {uid: value}}`` for sensors selected per charger.
 
     These values are not cached and are never listed as stale.  A charger whose
     source has no valid value right now is left out, because its last level or
     power may belong to another car or to a finished charge.
     """
+    only = chargers.only if chargers else None
+    # Saved sensors of another charger mean that it may only be turned off in HEMS, and
+    # then the household sensors can include it.
+    if only and (set(saved_chargers(options)) != {only} or not has_own_sensor(contract, only, options)):
+        only = None
+    selected = []
+    for input_spec in charger_inputs(contract):
+        sources = charger_sources(input_spec.key, options)
+        if only and only not in sources and (entity := one_charger_source(contract, input_spec, options)):
+            sources[only] = entity
+        selected.append((input_spec, sources))
+    return _collect_entries(selected, options, observe, now, contract)
+
+
+def collect_per_load(options, observe, now, contract, listed=()):
+    """Collect ``{field: {load id: value}}`` for sensors selected per deferrable load.
+
+    Like the chargers, nothing is cached.  Listed loads come first, so sensors
+    kept for a removed load never take the place of one that HEMS has.
+    """
+    selected = []
+    for input_spec in load_inputs(contract):
+        sources = load_sources(input_spec.key, options)
+        selected.append((input_spec, dict(sorted(sources.items(), key=lambda item: item[0] not in listed))))
+    return _collect_entries(selected, options, observe, now, contract)
+
+
+def _collect_entries(selected, options, observe, now, contract):
     rules = contract.raw.get("rules", {})
     fields = {}
-    for input_spec in charger_inputs(contract):
+    for input_spec, sources in selected:
         entries = {}
-        for uid, entity in charger_sources(input_spec.key, options).items():
+        for entry_id, entity in sources.items():
             observation = observe(entity)
-            value = _charger_value(input_spec, observation, now, options, rules)
+            value = _entry_value(input_spec, observation, now, options, rules)
             if value is not None:
-                entries[uid] = _charger_entry(input_spec, value, observation, now)
+                entries[entry_id] = _entry(input_spec, value, observation, now)
         if entries:
             limit = input_spec.definition.get("max_entries")
             fields[input_spec.field] = dict(list(entries.items())[:limit])
@@ -308,7 +347,7 @@ def _charger_total(input_spec, rule, sources, observe, now, options, rules, char
     """Return the contract's total and whether every counted charger has a value right now."""
     counted, complete = set(), True
     for uid, entity in sources.items():
-        value = _charger_value(input_spec, observe(entity), now, options, rules)
+        value = _entry_value(input_spec, observe(entity), now, options, rules)
         if value is not None:
             chargers.power[entity] = value
         elif chargers.entries is not None and uid not in chargers.listed:
@@ -324,27 +363,54 @@ def _charger_total(input_spec, rule, sources, observe, now, options, rules, char
         return None, False
 
 
-def _charger_value(input_spec, observation, now, options, rules):
-    """Normalize one charger's value and apply the limits that the contract declares."""
-    value = _contract_value(input_spec, observation, now, options, rules)
+def _measured_field(entry):
+    """The one required field of an entry object holds the measurement itself."""
+    return next(name for name, item in entry.items() if item.get("required") is True)
+
+
+def _entry_value(input_spec, observation, now, options, rules):
+    """Normalize the value of one charger or load and apply the limits that the contract declares."""
     entry = input_spec.definition.get("entry")
-    limits = entry["pct"] if isinstance(entry, Mapping) else input_spec.definition
+    limits = entry[_measured_field(entry)] if isinstance(entry, Mapping) else input_spec.definition
+    states = limits.get("from_state")
+    if isinstance(states, Mapping):
+        return states.get(observation.value) if observation is not None else None
+    value = _contract_value(input_spec, observation, now, options, rules)
     lower, upper = limits.get("min"), limits.get("max")
     if value is None or (lower is not None and value < lower) or (upper is not None and value > upper):
         return None
     return value
 
 
-def _charger_entry(input_spec, value, observation, now):
-    """Return the plain value, or the entry object when the contract declares one."""
-    if not isinstance(input_spec.definition.get("entry"), Mapping):
+def _text(attribute):
+    """Attributes can be set to anything from outside; only text can be sent or looked up."""
+    return attribute if isinstance(attribute, str) else None
+
+
+def _entry(input_spec, value, observation, now):
+    """Return the plain value, or the entry object with the fields that the contract declares."""
+    declared = input_spec.definition.get("entry")
+    if not isinstance(declared, Mapping):
         return value
-    entry = {"pct": value}
-    if observation.changed_at is not None:
-        entry["age_s"] = max(0, round(now - observation.changed_at))
-    entry["app_age_s"] = max(0, round(now - observation.reported_at))
-    if observation.source:
-        entry["src"] = observation.source
+    entry = {_measured_field(declared): value}
+    known = {
+        "age_s": None if observation.changed_at is None else max(0, round(now - observation.changed_at)),
+        "app_age_s": max(0, round(now - observation.reported_at)),
+        "src": observation.source,
+        "unit": _text(observation.unit),
+    }
+    for name, item in declared.items():
+        if name in entry:
+            continue
+        classes = item.get("from_device_class")
+        if isinstance(classes, Mapping):
+            found = classes.get(_text(observation.device_class), item.get("otherwise"))
+        else:
+            found = item.get("const", known.get(name))
+        limit = item.get("max_length")
+        if found is None or found == "" or (limit is not None and len(found) > limit):
+            continue
+        entry[name] = found
     return entry
 
 
@@ -364,7 +430,7 @@ def _contract_value(input_spec, observation, now, options, rules):
         return None
     if input_spec.stale_after_s is not None and not 0 <= now - observation.reported_at < input_spec.stale_after_s:
         return None
-    if observation.unit not in input_spec.units:
+    if input_spec.units and observation.unit not in input_spec.units:
         return None
     try:
         value = float(observation.value)

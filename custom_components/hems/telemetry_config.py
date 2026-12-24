@@ -17,10 +17,12 @@ from .contract import ContractInput, HemsContract
 
 OPTION_PREFIX = "telemetry_"
 
-# Sensors that belong to one charger: {uid: {"name": label, "sources": {input key: entity id}}}.
-# The HEMS uid is the identity; the name is only a label for the options form.
+# Sensors that belong to one charger or load: {id: {"name": label, "sources": {input key: entity id}}}.
+# The HEMS id is the identity; the name is only a label for the options form.
 CHARGER_OPTIONS_KEY = "charger_sources"
 CHARGER_KEY = "ev_chargers[].uid"
+LOAD_OPTIONS_KEY = "load_sources"
+LOAD_KEY = "loads[].id where kind = deferrable"
 # Repair for a listed charger that the total would leave out.
 CHARGER_POWER_ISSUE = "charger_power"
 
@@ -60,66 +62,134 @@ def is_selectable(input_spec: ContractInput) -> bool:
     return input_spec.definition.get("per_output_entry") is not True
 
 
-def charger_inputs(contract: HemsContract) -> tuple[ContractInput, ...]:
-    """Return the inputs that the contract keys by charger uid and the client sends."""
+def _entry_inputs(contract: HemsContract, keyed_by: str) -> tuple[ContractInput, ...]:
     return tuple(
         item
         for item in contract.inputs.values()
         if item.definition.get("per_output_entry") is True
-        and item.definition.get("keyed_by") == CHARGER_KEY
+        and item.definition.get("keyed_by") == keyed_by
         and item.definition.get("client_status") != "not_sent"
     )
 
 
-def saved_chargers(options: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Return well-formed saved charger selections, without entity lookup."""
-    stored = options.get(CHARGER_OPTIONS_KEY)
+def charger_inputs(contract: HemsContract) -> tuple[ContractInput, ...]:
+    """Return the inputs that the contract keys by charger uid and the client sends."""
+    return _entry_inputs(contract, CHARGER_KEY)
+
+
+def load_inputs(contract: HemsContract) -> tuple[ContractInput, ...]:
+    """Return the inputs that the contract keys by load id and the client sends."""
+    return _entry_inputs(contract, LOAD_KEY)
+
+
+def _saved_entries(options: Mapping[str, Any], options_key: str) -> dict[str, dict[str, Any]]:
+    stored = options.get(options_key)
     if not isinstance(stored, Mapping):
         return {}
-    chargers: dict[str, dict[str, Any]] = {}
-    for uid, item in stored.items():
+    entries: dict[str, dict[str, Any]] = {}
+    for entry_id, item in stored.items():
         sources = item.get("sources") if isinstance(item, Mapping) else None
-        if not isinstance(uid, str) or not uid or not isinstance(sources, Mapping):
+        if not isinstance(entry_id, str) or not entry_id or not isinstance(sources, Mapping):
             continue
         selected = {
             key: entity for key, entity in sources.items() if isinstance(entity, str) and entity
         }
         if selected:
             name = item.get("name")
-            chargers[uid] = {"name": name if isinstance(name, str) and name else uid, "sources": selected}
-    return chargers
+            entries[entry_id] = {
+                "name": name if isinstance(name, str) and name else entry_id,
+                "sources": selected,
+            }
+    return entries
+
+
+def saved_chargers(options: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return well-formed saved charger selections, without entity lookup."""
+    return _saved_entries(options, CHARGER_OPTIONS_KEY)
+
+
+def saved_loads(options: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return well-formed saved load selections, without entity lookup."""
+    return _saved_entries(options, LOAD_OPTIONS_KEY)
+
+
+def _sources(saved: Mapping[str, Mapping[str, Any]], input_key: str) -> dict[str, str]:
+    return {
+        entry_id: item["sources"][input_key]
+        for entry_id, item in saved.items()
+        if input_key in item["sources"]
+    }
 
 
 def charger_sources(input_key: str, options: Mapping[str, Any]) -> dict[str, str]:
     """Return {uid: entity id} for one per-charger input."""
-    return {
-        uid: item["sources"][input_key]
-        for uid, item in saved_chargers(options).items()
-        if input_key in item["sources"]
-    }
+    return _sources(saved_chargers(options), input_key)
+
+
+def load_sources(input_key: str, options: Mapping[str, Any]) -> dict[str, str]:
+    """Return {load id: entity id} for one per-load input."""
+    return _sources(saved_loads(options), input_key)
+
+
+def _choices(
+    listed: Iterable[Mapping[str, Any]] | None, id_field: str, saved: Mapping[str, Mapping[str, Any]]
+) -> dict[str, str]:
+    """Return {id: label} for listed entries and for saved ones that HEMS does not list right now.
+
+    A temporary absence must never drop the sensors of a charger or load.
+    """
+    choices: dict[str, str] = {}
+    for entry in listed or ():
+        entry_id = entry.get(id_field)
+        if isinstance(entry_id, str) and entry_id.strip():
+            labels = (entry.get("name"), entry.get("id"), entry_id)
+            choices[entry_id] = next(text for text in labels if isinstance(text, str) and text.strip())
+    for entry_id, item in saved.items():
+        choices.setdefault(entry_id, item["name"])
+    return choices
 
 
 def charger_choices(
     listed: Iterable[Mapping[str, Any]] | None, options: Mapping[str, Any]
 ) -> dict[str, str]:
-    """Return {uid: label} for the chargers to configure, or nothing for a single charger.
+    """Return {uid: label} for the chargers to configure."""
+    return _choices(listed, "uid", saved_chargers(options))
 
-    One charger is covered by the ordinary EV selections.  A saved charger that
-    HEMS does not list right now is kept, so a temporary absence never drops
-    its sensors.
-    """
-    choices: dict[str, str] = {}
-    for entry in listed or ():
-        uid = entry.get("uid")
-        if isinstance(uid, str) and uid.strip():
-            labels = (entry.get("name"), entry.get("id"), uid)
-            choices[uid] = next(text for text in labels if isinstance(text, str) and text.strip())
-    saved = saved_chargers(options)
-    if len(choices) < 2 and not saved:
-        return {}
-    for uid, item in saved.items():
-        choices.setdefault(uid, item["name"])
-    return choices
+
+def load_choices(
+    listed: Iterable[Mapping[str, Any]] | None, options: Mapping[str, Any]
+) -> dict[str, str]:
+    """Return {load id: label} for the deferrable loads to configure."""
+    return _choices(listed, "id", saved_loads(options))
+
+
+def has_own_sensor(contract: HemsContract, uid: str, options: Mapping[str, Any]) -> bool:
+    """Whether a sensor is saved for this charger that no household sensor stands in for."""
+    return any(
+        uid in charger_sources(item.key, options)
+        for item in charger_inputs(contract)
+        if "one_charger_input" not in item.definition
+    )
+
+
+def one_charger_source(
+    contract: HemsContract, input_spec: ContractInput, options: Mapping[str, Any]
+) -> str | None:
+    """Return the household sensor that is this input's sensor in a home with one charger."""
+    household = contract.input(input_spec.definition.get("one_charger_input", ""))
+    return next(iter(selected_entities(household, options)), None) if household else None
+
+
+def charger_form_inputs(
+    contract: HemsContract, chargers: Mapping[str, str], sources: Mapping[str, str]
+) -> tuple[ContractInput, ...]:
+    """Return the inputs to ask for, without those that the first step covers for a single charger."""
+    inputs = charger_inputs(contract)
+    if len(chargers) > 1 or any(
+        item.key in sources and "one_charger_input" in item.definition for item in inputs
+    ):
+        return inputs
+    return tuple(item for item in inputs if "one_charger_input" not in item.definition)
 
 
 def total_rule(contract: HemsContract, input_key: str) -> Mapping[str, Any] | None:
@@ -177,6 +247,20 @@ def charger_power_error(
         reused = total is not None and len(sources) > 1 and set(selected_entities(total, options)) & set(sources)
         if reused or len(set(sources)) < len(sources):
             return "duplicate_charger_power"
+    return None
+
+
+def shared_sensor_error(
+    options: Mapping[str, Any], chargers: Iterable[str], loads: Iterable[str]
+) -> str | None:
+    """Return the form error when two listed chargers or loads share a sensor that belongs to one."""
+    for sources, listed, error in (
+        (charger_sources("ev_cable_by_charger", options), set(chargers), "duplicate_charger_cable"),
+        (load_sources("load_power", options), set(loads), "duplicate_load_power"),
+    ):
+        selected = [entity for entry_id, entity in sources.items() if entry_id in listed]
+        if len(set(selected)) < len(selected):
+            return error
     return None
 
 
@@ -268,6 +352,9 @@ def invalid_configured_inputs(
     ] + [
         (input_spec, tuple(charger_sources(input_spec.key, options).values()))
         for input_spec in charger_inputs(contract)
+    ] + [
+        (input_spec, tuple(load_sources(input_spec.key, options).values()))
+        for input_spec in load_inputs(contract)
     ]
     for input_spec, entities in selected:
         for entity_id in entities:
