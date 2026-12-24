@@ -131,7 +131,13 @@ def _validate_input(key: str, definition: Any) -> ContractInput:
     if device_class is not None and not isinstance(device_class, str):
         raise ContractError(f"invalid_input_{key}_device_class")
     raw_units = item.get("units", [item["unit"]] if "unit" in item else [])
-    if not isinstance(raw_units, list) or not raw_units or not all(isinstance(unit, str) and unit for unit in raw_units):
+    # Only a per-entry input may leave the unit out, for a source that has none or may have any.
+    any_unit = item.get("per_output_entry") is True and not {"unit", "units"} & item.keys()
+    if (
+        not isinstance(raw_units, list)
+        or not (raw_units or any_unit)
+        or not all(isinstance(unit, str) and unit for unit in raw_units)
+    ):
         raise ContractError(f"invalid_input_{key}_units")
     stale_after_s = item.get("stale_after_s")
     if stale_after_s is not None:

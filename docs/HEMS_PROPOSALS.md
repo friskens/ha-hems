@@ -208,3 +208,41 @@ input has had no value at all since start. A missing value is still never sent a
 
 When a change on the service side affects the client, a pull request against `docs/PROTOCOL.md`
 with a version increase will follow.
+
+## 8. Several chargers and several cars
+
+The service identifies a charger by its `uid`, which is listed in `ev_chargers` in every response
+and repeated in the charger's `loads[]` entry. Two optional request fields are keyed by it:
+`ev_power_by_uid` (measured power) and `ev_soc_by_uid` (state of charge of the connected car).
+The fields are described in `inputs.ev_power_by_charger` and `inputs.ev_soc_by_charger`.
+
+Built in 0.2.0a5 as follows:
+
+1. Once a response has listed the chargers, offer two optional sensors per charger in the options:
+   power and state of charge. Store the selection by `uid`, so a renamed or reordered charger keeps
+   its sensors.
+2. Keep the existing single selections (`ev_power`, `ev_soc`) for homes with one charger. No
+   migration is needed.
+3. With more than one charger, send the total in `ev_power_w` as today and add `ev_power_by_uid`.
+   Without a sensor for the total, the client sends the sum of the chargers.
+4. When several cars use the same charger, the level must be that of the car connected now. A user
+   can select a template sensor that returns the connected car's level, and `unknown` when that is
+   not known. The entry is then omitted.
+
+## 9. Connected car, load power and one reading per load
+
+Three optional sensors that belong to an entry the service lists. They are described in
+`inputs.ev_cable_by_charger`, `inputs.load_power` and `inputs.load_sensor`.
+
+Built in 0.2.0a6 as follows:
+
+1. The options show one step per charger and one per deferrable load, once a response has listed
+   them. The selection is stored by the charger's `uid` or the load's `id`.
+2. **Connected car:** a binary sensor of the charger. A charger that only has a status in text needs
+   a template binary sensor with an availability template, so a lost connection is not read as a
+   connected car.
+3. **Load power:** the measured power described in section 5. The client leaves out a value outside
+   the limits and never sends more entries than the contract allows.
+4. **Load reading:** any numeric sensor. The client sends the value, its unit and its age. The
+   customer sets the limits in the service, and the result arrives as the ordinary `on` or `off` in
+   `loads[]`.

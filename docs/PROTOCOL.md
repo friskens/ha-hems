@@ -93,6 +93,7 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 #### Units
 
 `W`, `kW`
+- **Note:** `Total power of all chargers.`
 - **Stale after s:** `null`
 
 ### `ev_soc`
@@ -102,6 +103,125 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 - **Domain:** `sensor`
 - **Device class:** `battery`
 - **Unit:** `%`
+- **Note:** `One car. Used only when exactly one charger is enabled in the service; with more than one, send ev_soc_by_uid.`
+- **Stale after s:** `null`
+
+### `ev_power_by_charger`
+
+- **Field:** `ev_power_by_uid`
+- **Keyed by:** `ev_chargers[].uid`
+- **Required:** `false`
+- **Per output entry:** `true`
+- **One charger input:** `ev_power`
+- **Domain:** `sensor`
+- **Device class:** `power`
+#### Units
+
+`W`, `kW`
+- **Min:** `0`
+- **Send as:** `{"<uid>": watts}`
+- **Note:** `Also send the total of all chargers in ev_power_w; these values are part of that total. The sensor selected for one_charger_input is also this charger's sensor when the service lists only this charger, a sensor without one_charger_input is saved for it and no sensors are saved for another charger.`
+- **Zero is a measurement:** `true`
+- **Omit entry when:** `no valid measurement is available; never send 0 instead`
+- **Listed in stale:** `false`
+- **On invalid:** `the service ignores the entry; the request is not rejected`
+- **Stale after s:** `null`
+
+### `ev_soc_by_charger`
+
+- **Field:** `ev_soc_by_uid`
+- **Keyed by:** `ev_chargers[].uid`
+- **Required:** `false`
+- **Per output entry:** `true`
+- **One charger input:** `ev_soc`
+- **Domain:** `sensor`
+- **Device class:** `battery`
+- **Unit:** `%`
+- **Max entries:** `8`
+- **Send as:** `{"<uid>": {"pct": 63.0, "age_s": 720, "app_age_s": 40, "src": "my_car"}}`
+- **Short form:** `{"<uid>": 63.0}`
+#### Entry
+
+##### Pct
+
+- **Type:** `number`
+- **Min:** `0`
+- **Max:** `100`
+- **Required:** `true`
+- **Meaning:** `state of charge of the car at this charger`
+##### Age s
+
+- **Type:** `number`
+- **Min:** `0`
+- **Unit:** `s`
+- **Required:** `false`
+- **Meaning:** `seconds since the value last changed in its source`
+- **Expression:** `now - last_changed`
+##### App age s
+
+- **Type:** `number`
+- **Min:** `0`
+- **Unit:** `s`
+- **Required:** `false`
+- **Meaning:** `seconds since the source last reported, also when the value was unchanged`
+- **Expression:** `now - last_reported`
+##### Src
+
+- **Type:** `string`
+- **Pattern:** `^[A-Za-z0-9._:-]{1,64}$`
+- **Required:** `false`
+- **Meaning:** `integration domain of the source; not an entity id`
+- **Note:** `One level per charger: the car connected to that charger. Takes precedence over ev_soc_pct. The sensor selected for one_charger_input is also this charger's sensor when the service lists only this charger, a sensor without one_charger_input is saved for it and no sensors are saved for another charger.`
+- **Omit entry when:** `the source is unavailable or unknown, or it is not known which car is connected; never send 0 or an old value instead`
+- **Listed in stale:** `false`
+- **On invalid:** `the service ignores the entry, or the whole field above max_entries; the request is not rejected`
+- **Stale after s:** `null`
+
+### `ev_cable_by_charger`
+
+- **Field:** `ev_state_by_uid`
+- **Keyed by:** `ev_chargers[].uid`
+- **Required:** `false`
+- **Per output entry:** `true`
+- **Domain:** `binary_sensor`
+- **Max entries:** `8`
+- **Send as:** `{"<uid>": {"state": "plugged_in", "src": "charger", "age_s": 720}}`
+- **Short form:** `{"<uid>": "plugged_in"}`
+#### Entry
+
+##### State
+
+- **Type:** `enum`
+###### Values
+
+`plugged_in`, `plugged_out`
+- **Required:** `true`
+###### From state
+
+- **On:** `plugged_in`
+- **Off:** `plugged_out`
+- **Meaning:** `whether a car is connected to this charger`
+##### Src
+
+- **Type:** `enum`
+###### Values
+
+`charger`
+- **Required:** `false`
+- **Const:** `charger`
+- **Meaning:** `the state comes from the charger, not from the car`
+##### Age s
+
+- **Type:** `number`
+- **Min:** `0`
+- **Unit:** `s`
+- **Required:** `false`
+- **Meaning:** `seconds since the state last changed in its source`
+- **Expression:** `now - last_changed`
+- **Note:** `on means that a car is connected, also when it is not charging. Select a sensor of the charger, not of the car: a car can be connected somewhere else.`
+- **Omit entry when:** `the source is unavailable or unknown; never send plugged_out instead`
+- **Listed in stale:** `false`
+- **On invalid:** `the service ignores the entry, or the whole field above max_entries; the request is not rejected`
 - **Stale after s:** `null`
 
 ### `grid_meter_current_l1`
@@ -155,7 +275,75 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 #### Units
 
 `W`, `kW`
-- **Client status:** `not_sent`
+- **Min:** `0`
+- **Max:** `50000`
+- **Max entries:** `10`
+- **Send as:** `{"<load id>": watts}`
+- **Zero is a measurement:** `true`
+- **Note:** `Used for loads whose entry has reports_power: true.`
+- **Omit entry when:** `no valid measurement within min and max is available; never send 0 or an old value instead`
+- **On invalid:** `the service rejects the whole request with status 422, including the battery telemetry in it`
+- **Stale after s:** `null`
+
+### `load_sensor`
+
+- **Field:** `load_sensor_by_id`
+- **Keyed by:** `loads[].id where kind = deferrable`
+- **Required:** `false`
+- **Per output entry:** `true`
+- **Domain:** `sensor`
+- **Max entries:** `10`
+- **Send as:** `{"<load id>": {"value": 52.5, "kind": "temperature", "unit": "°C", "age_s": 300, "app_age_s": 20}}`
+#### Entry
+
+##### Value
+
+- **Type:** `number`
+- **Min:** `-1000000`
+- **Max:** `1000000`
+- **Required:** `true`
+- **Meaning:** `the reading in the sensor's own unit`
+##### Kind
+
+- **Type:** `enum`
+###### Values
+
+`temperature`, `humidity`, `other`
+- **Required:** `false`
+###### From device class
+
+- **Temperature:** `temperature`
+- **Humidity:** `humidity`
+- **Moisture:** `humidity`
+- **Otherwise:** `other`
+- **Meaning:** `what the sensor measures`
+##### Unit
+
+- **Type:** `string`
+- **Max length:** `12`
+- **Required:** `false`
+- **Meaning:** `the sensor's unit, for display`
+##### Age s
+
+- **Type:** `number`
+- **Min:** `0`
+- **Unit:** `s`
+- **Required:** `false`
+- **Meaning:** `seconds since the value last changed in its source`
+- **Expression:** `now - last_changed`
+##### App age s
+
+- **Type:** `number`
+- **Min:** `0`
+- **Unit:** `s`
+- **Required:** `false`
+- **Meaning:** `seconds since the source last reported, also when the value was unchanged`
+- **Expression:** `now - last_reported`
+- **Note:** `One reading per load, for example the water temperature of a heater. The customer sets the limits for it in the service, in the sensor's own unit.`
+- **Zero is a measurement:** `true`
+- **Omit entry when:** `the source is unavailable, unknown or not a number; never send 0 or an old value instead`
+- **Listed in stale:** `false`
+- **On invalid:** `the service ignores the entry, or the whole field above max_entries; the request is not rejected`
 - **Stale after s:** `null`
 
 ## Local transformation rules
@@ -164,7 +352,7 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 
 #### Applies to
 
-`grid_power`, `battery_power`, `solar_sources`, `ev_power`, `load_power`
+`grid_power`, `battery_power`, `solar_sources`, `ev_power`, `ev_power_by_charger`, `load_power`
 - **Expression:** `value * 1000 if unit == 'kW' else value`
 
 ### `to_amps`
@@ -192,6 +380,25 @@ This document is generated from `contract/hems-contract.json`. Change the JSON c
 `solar_sources`
 - **Expression:** `sum(values)`
 - **All sources required:** `true`
+
+### `meter_noise`
+
+#### Applies to
+
+`ev_power_by_charger`, `load_power`
+- **Expression:** `value if value >= 0 else (0 if value > -50 else value)`
+- **Note:** `In watts, after to_watts. A small negative value is meter noise and means no power.`
+
+### `sum_chargers`
+
+#### Applies to
+
+`ev_power_by_charger`
+- **Field:** `ev_power_w`
+- **Expression:** `sum(values)`
+- **All sources required:** `true`
+- **Unless selected:** `ev_power`
+- **Note:** `The total when no total sensor is selected. A sensor selected for more than one charger is counted once. While a charger is unavailable its last known value is used and ev_power_w is listed in stale. A charger that ev_chargers does not list counts only while its sensor has a valid value.`
 
 ### `phase_magnitude`
 

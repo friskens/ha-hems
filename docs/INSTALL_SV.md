@@ -46,6 +46,65 @@ giltiga värde och markerar fältet som `stale` efter kontraktets tidsgräns.
 Saknade värden uppfinns aldrig som noll. Ett Repair gäller felaktigt eller
 saknat sensorval, inte en vanlig tillfällig försening.
 
+## Bilens kabel
+
+När HEMS har en laddbox visar inställningarna ett steg efter mätkällorna där du
+kan välja en binär sensor som är på när en bil är inkopplad. Öppna
+inställningarna när integrationen har fått sitt första svar från HEMS, eftersom
+laddboxarna och lasterna hämtas därifrån.
+
+Välj laddboxens sensor, inte bilens. Bilen kan vara inkopplad någon annanstans.
+
+Har laddboxen bara en status i text gör du en egen sensor av den i
+`configuration.yaml`. Finns raden `template:` redan där lägger du till resten
+under den:
+
+```yaml
+template:
+  - binary_sensor:
+      - name: Bil inkopplad
+        unique_id: bil_inkopplad
+        device_class: plug
+        state: "{{ states('sensor.laddbox_status') not in ['disconnected'] }}"
+        availability: "{{ states('sensor.laddbox_status') not in ['unavailable', 'unknown', 'offline'] }}"
+```
+
+1. Byt `sensor.laddbox_status` mot sensorn för din laddbox på båda raderna.
+2. På raden `state` skriver du alla lägen som betyder att ingen bil är inkopplad.
+3. På raden `availability` skriver du alla lägen som betyder att laddboxen
+   saknar kontakt.
+4. Starta om Home Assistant och välj sedan den nya sensorn i HEMS Client.
+
+Raden `availability` behövs. Utan den räknas bilen som inkopplad när laddboxen
+tappar kontakten.
+
+## Laster
+
+För varje last i HEMS finns ett steg med två valfria sensorer:
+
+- **Effekt:** lastens egen effekt. HEMS använder den när "HEMS kan läsa lastens
+  förbrukning" är på för lasten.
+- **Givare för gränserna:** en sensor med ett tal, till exempel varmvattnets
+  temperatur. När HEMS har fått ett värde ställer du in lägsta och högsta gräns
+  för lasten i HEMS.
+
+HEMS Client läser bara sensorerna. Din automation slår på och av lasten.
+
+## Flera laddboxar
+
+När HEMS listar mer än en laddbox visar inställningarna ett steg per laddbox
+efter mätkällorna. Där väljer du tre valfria sensorer: laddboxens effekt, bilens
+laddnivå och om en bil är inkopplad.
+
+Valen sparas på laddboxens `uid` och följer med om den byter namn. Väljer du
+ingen sensor för alla laddboxars effekt skickas summan, och då behöver varje
+laddbox en effektsensor. Har du bytt ut eller tagit bort en laddbox visas den i
+ett eget steg, där du kan ta bort dess sensorer.
+
+Använder flera bilar samma laddbox väljer du en sensor som följer den
+inkopplade bilen, till exempel en template-sensor. Den ska vara `unknown` när
+det inte går att veta vilken bil det är. Då skickas ingen nivå.
+
 ## Följsamhet
 
 HEMS följsamhet är en mjuk informationssignal: följer, följer inte, väntar eller

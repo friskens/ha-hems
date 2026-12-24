@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import pytest
 
-from custom_components.hems.contract import load_bundled_contract, parse_contract
+from custom_components.hems.contract import bundled_contract_path, parse_contract
 from custom_components.hems.const import VERSION
 from custom_components.hems.protocol import ProtocolError, due
 from custom_components.hems.transport import AuthError, Client, TransportError
@@ -57,8 +57,10 @@ async def test_header_only_no_redirect_or_heartbeat():
 
 
 async def test_contract_allowlist_sends_known_telemetry_and_stale_only():
+    raw = json.loads(bundled_contract_path().read_text(encoding="utf-8"))
+    raw["inputs"]["load_power"]["client_status"] = "not_sent"
     session = Session()
-    await Client(session, "https://example.com/battery", "test-secret", load_bundled_contract()).exchange(
+    await Client(session, "https://example.com/battery", "test-secret", parse_contract(raw)).exchange(
         {
             "soc": 50,
             "grid_power": 1200,
